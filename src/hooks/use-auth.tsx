@@ -25,20 +25,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Set persistence at the start of the app.
     setPersistence(auth, browserSessionPersistence).catch((error) => {
-      console.log("Failed to set persistence", error);
+      console.error("Failed to set auth persistence:", error);
     });
 
     const handleRedirectResult = async () => {
+      console.log("[AUTH DEBUG] Checking for redirect result...");
       try {
         const result = await getRedirectResult(auth);
         if (result && result.user) {
+          console.log("[AUTH DEBUG] Redirect result found. User:", result.user.uid);
           // User signed in via redirect.
-          // The onAuthStateChanged listener below will handle setting the user.
-          // We just need to ensure we redirect them to the main page.
-          router.push('/');
+          // The onAuthStateChanged listener will handle setting user state and redirection.
+          // No router.push('/') needed here to avoid race conditions.
+        } else {
+            console.log("[AUTH DEBUG] No redirect result found. This is normal on initial page load.");
         }
       } catch (error: any) {
-        console.error("Error getting redirect result:", error);
+        console.error("[AUTH DEBUG] Error processing redirect result:", error);
         if (error.code === 'auth/unauthorized-domain') {
             const unauthorizedDomain = window.location.hostname;
             console.error(
@@ -68,29 +71,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             });
         }
       } finally {
-        // This part is tricky. We set loading to false here, but onAuthStateChanged
-        // might still be running. The logic below handles the final state.
+        // After processing redirect, let onAuthStateChanged handle the rest.
+        // It's safer to let onAuthStateChanged be the single source of truth for loading state.
       }
     };
     
-    handleRedirectResult();
-      
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setUser(user);
-      setLoading(false);
+    // We must process the redirect result before setting up the auth state listener.
+    handleRedirectResult().then(() => {
+        const unsubscribe = onAuthStateChanged(auth, (user) => {
+          console.log("[AUTH DEBUG] onAuthStateChanged triggered. User:", user?.uid || null);
+          setUser(user);
+          setLoading(false);
+        });
+        return () => unsubscribe();
     });
 
-    return () => unsubscribe();
   }, [router, toast]);
 
   useEffect(() => {
     // This effect handles all redirection logic to prevent "setstate-in-render" errors.
     if (!loading) {
       if (user && pathname === '/login') {
-        // If user is logged in and on the login page, redirect to home.
+        console.log("[AUTH DEBUG] User is logged in and on login page, redirecting to /");
         router.push('/');
       } else if (!user && pathname !== '/login') {
-        // If user is not logged in and not on the login page, redirect to login.
+        console.log("[AUTH DEBUG] User is not logged in and not on login page, redirecting to /login");
         router.push('/login');
       }
     }
@@ -105,8 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = { user, loading, signOut };
 
   // Show a loader while authentication status is being determined.
-  // We also ensure that if a redirect is happening, we show a loader.
-  if (loading || (!loading && user && pathname === '/login') || (!loading && !user && pathname !== '/login')) {
+  if (loading) {
       return (
           <div className="flex min-h-screen w-full flex-col items-center justify-center">
               <LoaderCircle className="h-12 w-12 animate-spin text-primary" />
