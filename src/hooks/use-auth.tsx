@@ -84,7 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     processAuth();
-  }, []); // The empty dependency array ensures this runs only once.
+  }, [toast]);
 
   useEffect(() => {
     // This effect handles all redirection logic based on the final auth state.
