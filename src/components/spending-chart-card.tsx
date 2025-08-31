@@ -60,32 +60,34 @@ export default function SpendingChart({ transactions }: SpendingChartProps) {
         <CardDescription>How your expenses are distributed across categories this month.</CardDescription>
       </CardHeader>
       <CardContent className="flex-1 flex items-center justify-center pb-0">
-        {chartData.length > 0 ? (
-          <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-[400px]">
-            <PieChart>
-              <ChartTooltip
-                cursor={false}
-                content={<ChartTooltipContent hideLabel />}
-              />
-              <Pie
-                data={chartData}
-                dataKey="total"
-                nameKey="name"
-                innerRadius="60%"
-                strokeWidth={5}
-              >
-                 {chartData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.fill} />
-                  ))}
-              </Pie>
-            </PieChart>
-          </ChartContainer>
-        ) : (
-          <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground">
-            <p className="text-lg font-medium">No expense data yet.</p>
-            <p className="text-sm">Add some expenses to see your spending breakdown.</p>
-          </div>
-        )}
+        <div className="w-full h-full min-h-[400px] flex items-center justify-center">
+            {chartData.length > 0 ? (
+              <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-[400px]">
+                <PieChart>
+                  <ChartTooltip
+                    cursor={false}
+                    content={<ChartTooltipContent hideLabel />}
+                  />
+                  <Pie
+                    data={chartData}
+                    dataKey="total"
+                    nameKey="name"
+                    innerRadius="60%"
+                    strokeWidth={5}
+                  >
+                     {chartData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.fill} />
+                      ))}
+                  </Pie>
+                </PieChart>
+              </ChartContainer>
+            ) : (
+              <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground">
+                <p className="text-lg font-medium">No expense data yet.</p>
+                <p className="text-sm">Add some expenses to see your spending breakdown.</p>
+              </div>
+            )}
+        </div>
       </CardContent>
        {chartData.length > 0 && (
          <div className="flex flex-col p-6 pt-2">
