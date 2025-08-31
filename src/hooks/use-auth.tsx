@@ -23,28 +23,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { toast } = useToast();
 
   useEffect(() => {
-    // This effect runs once on mount to handle the entire auth flow.
+    // This single effect will run only once on mount.
+    // It's responsible for the entire authentication flow.
     const processAuth = async () => {
-      await setPersistence(auth, browserSessionPersistence).catch((error) => {
-        console.error("Failed to set auth persistence:", error);
-      });
-
-      // 1. Process redirect result FIRST.
       try {
-        console.log("[AUTH DEBUG] Checking for redirect result...");
+        console.log("[AUTH DEBUG] Starting authentication process...");
+
+        // 1. Set persistence. This is quick and can be awaited.
+        await setPersistence(auth, browserSessionPersistence);
+        console.log("[AUTH DEBUG] Auth persistence set to session.");
+
+        // 2. Check for redirect result. This is the most crucial part.
+        // It returns a result only if the user is coming back from a successful redirect.
         const result = await getRedirectResult(auth);
+
         if (result) {
-          console.log("[AUTH DEBUG] Redirect result found. User:", result.user.uid);
-          // If a result is found, onAuthStateChanged will handle the user state.
-          // No need to manually set user here.
+          // If we have a result, a user has just signed in via redirect.
+          // `onAuthStateChanged` will also fire, but we have the user info here.
+          console.log("[AUTH DEBUG] getRedirectResult SUCCESS. User:", result.user.uid);
+          // The user state will be set by the onAuthStateChanged listener below.
         } else {
-            console.log("[AUTH DEBUG] No redirect result found. This is normal on initial page load.");
+          // This is the normal case for a user who is already logged in or not logged in at all.
+          console.log("[AUTH DEBUG] No redirect result found. Waiting for onAuthStateChanged.");
         }
       } catch (error: any) {
-        console.error("[AUTH DEBUG] Error processing redirect result:", error);
+        console.error("[AUTH DEBUG] Error during getRedirectResult:", error);
         if (error.code === 'auth/unauthorized-domain') {
-            const unauthorizedDomain = window.location.hostname;
-
+           const unauthorizedDomain = window.location.hostname;
             console.error(
               `
               ======================================================================
@@ -65,29 +70,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               duration: 15000,
             });
         } else {
-             toast({
-                title: "Login Failed",
-                description: "Something went wrong during sign-in. Please try again.",
-                variant: "destructive",
-            });
+           toast({
+              title: "Login Failed",
+              description: "An unexpected error occurred during sign-in. Please check the console and try again.",
+              variant: "destructive",
+          });
         }
       }
 
-      // 2. Set up the onAuthStateChanged listener.
-      // This will be the single source of truth for the user state.
+      // 3. Set up the onAuthStateChanged listener. This will be the final source of truth for the user's auth state.
+      // It will fire after getRedirectResult has been processed.
       const unsubscribe = onAuthStateChanged(auth, (user) => {
         console.log("[AUTH DEBUG] onAuthStateChanged triggered. User:", user?.uid || null);
         setUser(user);
-        setLoading(false); // Stop loading ONLY AFTER the auth state is confirmed.
+        // We only stop loading after the first auth state has been determined.
+        setLoading(false);
       });
-      return () => unsubscribe();
+
+      return () => {
+        console.log("[AUTH DEBUG] Cleaning up auth listener.");
+        unsubscribe();
+      };
     };
 
     processAuth();
-  }, [toast]);
+  }, [toast]); // Dependencies are empty to ensure it runs only once. `toast` is stable.
 
   useEffect(() => {
-    // This effect handles all redirection logic based on the final auth state.
+    // This effect handles all redirection logic based on the FINAL auth state.
     // It will only run when `loading` becomes false.
     if (!loading) {
       if (user && pathname === '/login') {
@@ -100,24 +110,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user, loading, pathname, router]);
 
-
   const signOut = async () => {
     await firebaseSignOut(auth);
-    // Redirection to /login will be handled by the effect above.
+    // Redirection to /login will be handled by the effect above after state changes.
   };
   
   const value = { user, loading, signOut };
 
   // Show a loader while authentication status is being determined.
+  // This prevents rendering the app in an intermediate state.
   if (loading) {
       return (
-          <div className="flex min-h-screen w-full flex-col items-center justify-center">
+          <div className="flex min-h-screen w-full flex-col items-center justify-center bg-background">
               <LoaderCircle className="h-12 w-12 animate-spin text-primary" />
+              <p className="mt-4 text-muted-foreground">Authenticating...</p>
           </div>
       );
   }
 
-  // Render children only when not loading and redirection logic has been evaluated
+  // Render children only when not loading and the correct auth state is known.
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
