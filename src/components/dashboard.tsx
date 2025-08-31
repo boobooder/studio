@@ -39,6 +39,11 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (user) {
+      const savedGoal = localStorage.getItem(`monthlyGoal_${user.uid}`);
+      if (savedGoal) {
+        setMonthlyGoal(JSON.parse(savedGoal));
+      }
+
       const transactionsCollection = collection(db, "users", user.uid, "transactions");
       const q = query(transactionsCollection, orderBy("date", "desc"));
       
@@ -80,6 +85,9 @@ export default function Dashboard() {
       });
 
       return () => unsubscribe();
+    } else {
+        // Clear transactions when user logs out
+        setTransactions([]);
     }
   }, [user, toast]);
   
@@ -88,15 +96,6 @@ export default function Dashboard() {
       localStorage.setItem(`monthlyGoal_${user.uid}`, JSON.stringify(monthlyGoal));
     }
   }, [monthlyGoal, user]);
-
-  useEffect(() => {
-    if (user) {
-      const savedGoal = localStorage.getItem(`monthlyGoal_${user.uid}`);
-      if (savedGoal) {
-        setMonthlyGoal(JSON.parse(savedGoal));
-      }
-    }
-  }, [user]);
 
 
   const { totalIncome, totalExpenses } = useMemo(() => {

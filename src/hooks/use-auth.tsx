@@ -16,31 +16,30 @@ const AuthContext = createContext<AuthContextType>({
   signOut: async () => {},
 });
 
+// Set persistence before any components mount or effects run.
+// This is a one-time setup.
+setPersistence(auth, browserSessionPersistence).catch((error) => {
+    console.error("Error setting auth persistence:", error);
+});
+
+
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const setAuthPersistence = async () => {
-      try {
-        await setPersistence(auth, browserSessionPersistence);
-      } catch (error) {
-        console.error("Error setting auth persistence:", error);
-      }
-    };
-
-    setAuthPersistence().then(() => {
-      const unsubscribe = onAuthStateChanged(auth, (user) => {
-        setUser(user);
-        setLoading(false);
-      });
-      return () => unsubscribe();
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setUser(user);
+      setLoading(false);
     });
-
+    
+    // Cleanup subscription on unmount
+    return () => unsubscribe();
   }, []);
 
   const signOut = async () => {
     await firebaseSignOut(auth);
+    setUser(null); // Explicitly set user to null on sign out
   };
 
   return (
