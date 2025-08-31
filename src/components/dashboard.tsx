@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { collection, addDoc, onSnapshot, doc, deleteDoc, query, orderBy, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import type { Transaction } from "@/lib/types";
@@ -10,6 +10,7 @@ import TransactionForm from "@/components/transaction-form-card";
 import SpendingChart from "@/components/spending-chart-card";
 import TransactionsList from "@/components/transactions-table";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/use-auth";
 import { LoaderCircle } from "lucide-react";
 
 const initialTransactions: Transaction[] = [
@@ -21,39 +22,48 @@ const initialTransactions: Transaction[] = [
   { id: '6', type: 'expense', amount: 60.00, description: 'Gasoline', category: 'transport', date: new Date(new Date().setDate(12)) },
 ];
 
-const FIRESTORE_COLLECTION = 'transactions-public';
-
 export default function Dashboard() {
+  const { user, loading: authLoading } = useAuth();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [monthlyGoal, setMonthlyGoal] = useState(2000);
   const { toast } = useToast();
-  const [loading, setLoading] = useState(true);
+  const [dataLoading, setDataLoading] = useState(true);
+
+  const getCollectionPath = useCallback(() => {
+    if (!user) return null;
+    return `users/${user.uid}/transactions`;
+  }, [user]);
 
   useEffect(() => {
-    const savedGoal = localStorage.getItem('monthlyGoal');
+    if (!user) return;
+
+    const savedGoal = localStorage.getItem(`monthlyGoal_${user.uid}`);
     if (savedGoal) {
       setMonthlyGoal(JSON.parse(savedGoal));
     }
 
-    const transactionsCollection = collection(db, FIRESTORE_COLLECTION);
+    const collectionPath = getCollectionPath();
+    if (!collectionPath) return;
+
+    const transactionsCollection = collection(db, collectionPath);
     const q = query(transactionsCollection, orderBy("date", "desc"));
     
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
-      setLoading(true);
+      setDataLoading(true);
       if (querySnapshot.empty) {
         const seedTransactions = async () => {
           try {
             const batch = writeBatch(db);
             initialTransactions.forEach((t) => {
               const { id, ...transactionData } = t;
-              const docRef = doc(collection(db, FIRESTORE_COLLECTION));
+              const docRef = doc(collection(db, collectionPath));
               batch.set(docRef, transactionData);
             });
             await batch.commit();
           } catch (error) {
             console.error("Error seeding transactions: ", error);
           } finally {
-            setLoading(false);
+            setDataLoading(false);
           }
         };
         seedTransactions();
@@ -68,7 +78,7 @@ export default function Dashboard() {
             } as Transaction);
           });
           setTransactions(transactionsData);
-          setLoading(false);
+          setDataLoading(false);
       }
     }, (error) => {
         console.error("Error fetching transactions:", error);
@@ -77,15 +87,17 @@ export default function Dashboard() {
             description: "Could not fetch transactions.",
             variant: "destructive",
         });
-        setLoading(false);
+        setDataLoading(false);
     });
 
     return () => unsubscribe();
-  }, [toast]);
+  }, [user, toast, getCollectionPath]);
   
   useEffect(() => {
-      localStorage.setItem('monthlyGoal', JSON.stringify(monthlyGoal));
-  }, [monthlyGoal]);
+      if (user) {
+        localStorage.setItem(`monthlyGoal_${user.uid}`, JSON.stringify(monthlyGoal));
+      }
+  }, [monthlyGoal, user]);
 
 
   const { totalIncome, totalExpenses } = useMemo(() => {
@@ -103,8 +115,11 @@ export default function Dashboard() {
   const remainingInGoal = monthlyGoal - totalExpenses;
 
   const handleAddTransaction = async (transaction: Omit<Transaction, "id">) => {
+    const collectionPath = getCollectionPath();
+    if (!collectionPath) return;
+
     try {
-      await addDoc(collection(db, FIRESTORE_COLLECTION), {
+      await addDoc(collection(db, collectionPath), {
         ...transaction,
       });
     } catch (error) {
@@ -118,8 +133,10 @@ export default function Dashboard() {
   };
 
   const handleDeleteTransaction = async (id: string) => {
+     const collectionPath = getCollectionPath();
+     if (!collectionPath) return;
      try {
-      await deleteDoc(doc(db, FIRESTORE_COLLECTION, id));
+      await deleteDoc(doc(db, collectionPath, id));
     } catch (error) {
       console.error("Error deleting transaction: ", error);
       toast({
@@ -132,7 +149,7 @@ export default function Dashboard() {
 
   const expenseTransactions = useMemo(() => transactions.filter(t => t.type === 'expense'), [transactions]);
 
-  if (loading) {
+  if (authLoading || dataLoading) {
     return (
       <div className="flex min-h-screen w-full flex-col items-center justify-center">
         <LoaderCircle className="h-12 w-12 animate-spin text-primary" />
