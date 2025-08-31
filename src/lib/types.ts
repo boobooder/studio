@@ -1,5 +1,7 @@
 import { UtensilsCrossed, ShoppingBag, Car, Receipt, Home, Heart, Ticket, MoreHorizontal, Landmark, type LucideIcon } from 'lucide-react';
 import type { ComponentType } from 'react';
+import type { Timestamp } from 'firebase/firestore';
+
 
 export type CategoryInfo = {
   label: string;
@@ -38,4 +40,8 @@ export type Transaction = {
   description: string;
   category: TransactionCategory;
   date: Date;
+};
+
+export type FirestoreTransaction = Omit<Transaction, 'id' | 'date'> & {
+  date: Timestamp;
 };

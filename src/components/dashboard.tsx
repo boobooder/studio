@@ -1,12 +1,15 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
+import { collection, addDoc, serverTimestamp, onSnapshot, doc, deleteDoc, query, orderBy, getDocs, writeBatch } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 import type { Transaction } from "@/lib/types";
 import BudgetHeader from "@/components/budget-header";
 import SummaryCards from "@/components/budget-summary-card";
 import TransactionForm from "@/components/transaction-form-card";
 import SpendingChart from "@/components/spending-chart-card";
 import TransactionsList from "@/components/transactions-table";
+import { useToast } from "@/hooks/use-toast";
 
 const initialTransactions: Transaction[] = [
   { id: '1', type: 'income', amount: 4500, description: 'Monthly Salary', category: 'income', date: new Date(new Date().setDate(1)) },
@@ -21,26 +24,46 @@ const initialTransactions: Transaction[] = [
 export default function Dashboard() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [monthlyGoal, setMonthlyGoal] = useState(2000);
+  const { toast } = useToast();
 
   useEffect(() => {
-    const storedTransactions = localStorage.getItem('transactions');
-    const storedGoal = localStorage.getItem('monthlyGoal');
-    if (storedTransactions) {
-      setTransactions(JSON.parse(storedTransactions, (key, value) => {
-        if (key === 'date') return new Date(value);
-        return value;
-      }));
-    } else {
-      setTransactions(initialTransactions);
-    }
-    if (storedGoal) {
-      setMonthlyGoal(JSON.parse(storedGoal));
-    }
+    const q = query(collection(db, "transactions"), orderBy("date", "desc"));
+    const unsubscribe = onSnapshot(q, (querySnapshot) => {
+      const transactionsData: Transaction[] = [];
+      let needsSeeding = querySnapshot.empty;
+      
+      querySnapshot.forEach((doc) => {
+        const data = doc.data();
+        transactionsData.push({
+          id: doc.id,
+          ...data,
+          date: data.date.toDate(),
+        } as Transaction);
+      });
+
+      if (needsSeeding) {
+        // First time running, or collection is empty. Let's seed it.
+        const seedTransactions = async () => {
+          try {
+            const batch = writeBatch(db);
+            initialTransactions.forEach((t) => {
+              const { id, ...transactionData } = t;
+              const docRef = doc(collection(db, "transactions"));
+              batch.set(docRef, transactionData);
+            });
+            await batch.commit();
+          } catch (error) {
+            console.error("Error seeding transactions: ", error);
+          }
+        };
+        seedTransactions();
+      } else {
+        setTransactions(transactionsData);
+      }
+    });
+
+    return () => unsubscribe();
   }, []);
-
-  useEffect(() => {
-    localStorage.setItem('transactions', JSON.stringify(transactions));
-  }, [transactions]);
   
   useEffect(() => {
     localStorage.setItem('monthlyGoal', JSON.stringify(monthlyGoal));
@@ -60,13 +83,33 @@ export default function Dashboard() {
   const remainingBudget = totalIncome - totalExpenses;
   const remainingInGoal = monthlyGoal - totalExpenses;
 
-  const handleAddTransaction = (transaction: Omit<Transaction, "id">) => {
-    const newTransaction = { ...transaction, id: crypto.randomUUID() };
-    setTransactions((prev) => [newTransaction, ...prev]);
+  const handleAddTransaction = async (transaction: Omit<Transaction, "id">) => {
+    try {
+      await addDoc(collection(db, "transactions"), {
+        ...transaction,
+        // serverTimestamp is not needed if date is passed from form
+      });
+    } catch (error) {
+       console.error("Error adding transaction: ", error);
+       toast({
+         title: "Error",
+         description: "Could not add transaction to Firestore.",
+         variant: "destructive",
+       });
+    }
   };
 
-  const handleDeleteTransaction = (id: string) => {
-    setTransactions(prev => prev.filter(t => t.id !== id));
+  const handleDeleteTransaction = async (id: string) => {
+     try {
+      await deleteDoc(doc(db, "transactions", id));
+    } catch (error) {
+      console.error("Error deleting transaction: ", error);
+      toast({
+        title: "Error",
+        description: "Could not delete transaction.",
+        variant: "destructive",
+      });
+    }
   }
 
   const expenseTransactions = useMemo(() => transactions.filter(t => t.type === 'expense'), [transactions]);
