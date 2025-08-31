@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { signInWithPopup, GoogleAuthProvider, signInAnonymously } from "firebase/auth";
+import { signInWithRedirect, GoogleAuthProvider, signInAnonymously } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,39 +14,23 @@ export default function LoginPage() {
   const { toast } = useToast();
   const [loadingGoogle, setLoadingGoogle] = useState(false);
   const [loadingGuest, setLoadingGuest] = useState(false);
-  const [isMounted, setIsMounted] = useState(false);
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
 
   const handleGoogleSignIn = async () => {
     setLoadingGoogle(true);
     const provider = new GoogleAuthProvider();
     try {
-      await signInWithPopup(auth, provider);
-      router.push("/");
+      // Use signInWithRedirect instead of signInWithPopup
+      await signInWithRedirect(auth, provider);
+      // The page will redirect, so no need for router.push('/') here.
+      // The redirect result will be handled by the useAuth hook.
     } catch (error: any) {
-      if (isMounted) {
-          if (error.code === 'auth/popup-closed-by-user') {
-              toast({
-                title: "Login Canceled",
-                description: "The sign-in window was closed before completing the process.",
-                variant: "destructive",
-              });
-          } else {
-            console.error("Error during Google sign-in:", error);
-            toast({
-              title: "Login Failed",
-              description: "Something went wrong during Google sign-in. Please try again.",
-              variant: "destructive",
-            });
-          }
-      }
-    } finally {
-      if (isMounted) {
-        setLoadingGoogle(false);
-      }
+      console.error("Error during Google sign-in redirect:", error);
+      toast({
+        title: "Login Failed",
+        description: "Could not start Google sign-in. Please try again.",
+        variant: "destructive",
+      });
+      setLoadingGoogle(false);
     }
   };
 
@@ -62,10 +46,7 @@ export default function LoginPage() {
         description: "Something went wrong during guest sign-in. Please try again.",
         variant: "destructive",
       });
-    } finally {
-      if (isMounted){
-        setLoadingGuest(false);
-      }
+       setLoadingGuest(false);
     }
   };
 
