@@ -18,11 +18,18 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isMounted, setIsMounted] = useState(false); // New state to track client-side mounting
   const router = useRouter();
   const pathname = usePathname();
   const { toast } = useToast();
+  
+  useEffect(() => {
+    setIsMounted(true); // This effect runs only once on the client after mount
+  }, []);
 
   useEffect(() => {
+    if (!isMounted) return; // Don't run auth logic until mounted on the client
+
     // This single effect will run only once on mount.
     // It's responsible for the entire authentication flow.
     const processAuth = async () => {
@@ -80,9 +87,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       // 3. Set up the onAuthStateChanged listener. This will be the final source of truth for the user's auth state.
       // It will fire after getRedirectResult has been processed.
-      const unsubscribe = onAuthStateChanged(auth, (user) => {
-        console.log("[AUTH DEBUG] onAuthStateChanged triggered. User:", user?.uid || null);
-        setUser(user);
+      const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+        console.log("[AUTH DEBUG] onAuthStateChanged triggered. User:", currentUser?.uid || null);
+        setUser(currentUser);
         // We only stop loading after the first auth state has been determined.
         setLoading(false);
       });
@@ -94,12 +101,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     processAuth();
-  }, [toast]); // Dependencies are empty to ensure it runs only once. `toast` is stable.
+  }, [isMounted, toast]); // Dependency on isMounted ensures this runs only on the client
 
   useEffect(() => {
     // This effect handles all redirection logic based on the FINAL auth state.
-    // It will only run when `loading` becomes false.
-    if (!loading) {
+    // It will only run when `loading` becomes false and component is mounted.
+    if (!loading && isMounted) {
       if (user && pathname === '/login') {
         console.log("[AUTH DEBUG] User is logged in and on login page, redirecting to /");
         router.push('/');
@@ -108,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         router.push('/login');
       }
     }
-  }, [user, loading, pathname, router]);
+  }, [user, loading, pathname, router, isMounted]);
 
   const signOut = async () => {
     await firebaseSignOut(auth);
@@ -117,9 +124,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   
   const value = { user, loading, signOut };
 
-  // Show a loader while authentication status is being determined.
-  // This prevents rendering the app in an intermediate state.
-  if (loading) {
+  // Render a loading state on the server and on the initial client render to prevent hydration mismatch.
+  // The actual auth logic and redirection will only happen on the client after mounting.
+  if (!isMounted || loading) {
       return (
           <div className="flex min-h-screen w-full flex-col items-center justify-center bg-background">
               <LoaderCircle className="h-12 w-12 animate-spin text-primary" />
@@ -128,7 +135,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
   }
 
-  // Render children only when not loading and the correct auth state is known.
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
