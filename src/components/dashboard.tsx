@@ -13,15 +13,6 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { LoaderCircle } from "lucide-react";
 
-const initialTransactions: Transaction[] = [
-  { id: '1', type: 'income', amount: 4500, description: 'Monthly Salary', category: 'income', date: new Date(new Date().setDate(1)) },
-  { id: '2', type: 'expense', amount: 85.50, description: 'Weekly groceries', category: 'food', date: new Date(new Date().setDate(2)) },
-  { id: '3', type: 'expense', amount: 1200, description: 'Rent payment', category: 'housing', date: new Date(new Date().setDate(5)) },
-  { id: '4', type: 'expense', amount: 45.00, description: 'Dinner with friends', category: 'food', date: new Date(new Date().setDate(7)) },
-  { id: '5', type: 'expense', amount: 75.00, description: 'New jacket', category: 'shopping', date: new Date(new Date().setDate(10)) },
-  { id: '6', type: 'expense', amount: 60.00, description: 'Gasoline', category: 'transport', date: new Date(new Date().setDate(12)) },
-];
-
 export default function Dashboard() {
   const { user, loading: authLoading } = useAuth();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -50,36 +41,17 @@ export default function Dashboard() {
     
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
       setDataLoading(true);
-      if (querySnapshot.empty) {
-        const seedTransactions = async () => {
-          try {
-            const batch = writeBatch(db);
-            initialTransactions.forEach((t) => {
-              const { id, ...transactionData } = t;
-              const docRef = doc(collection(db, collectionPath));
-              batch.set(docRef, transactionData);
-            });
-            await batch.commit();
-          } catch (error) {
-            console.error("Error seeding transactions: ", error);
-          } finally {
-            setDataLoading(false);
-          }
-        };
-        seedTransactions();
-      } else {
-          const transactionsData: Transaction[] = [];
-          querySnapshot.forEach((doc) => {
-            const data = doc.data();
-            transactionsData.push({
-              id: doc.id,
-              ...data,
-              date: data.date.toDate(),
-            } as Transaction);
-          });
-          setTransactions(transactionsData);
-          setDataLoading(false);
-      }
+      const transactionsData: Transaction[] = [];
+      querySnapshot.forEach((doc) => {
+        const data = doc.data();
+        transactionsData.push({
+          id: doc.id,
+          ...data,
+          date: data.date.toDate(),
+        } as Transaction);
+      });
+      setTransactions(transactionsData);
+      setDataLoading(false);
     }, (error) => {
         console.error("Error fetching transactions:", error);
         toast({
