@@ -24,21 +24,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Set persistence at the start of the app.
-    // This is a one-time setup.
     setPersistence(auth, browserSessionPersistence).catch((error) => {
       console.log("Failed to set persistence", error);
     });
 
-    // This handles the result from a redirect sign-in
-    getRedirectResult(auth)
-      .then((result) => {
+    const handleRedirectResult = async () => {
+      try {
+        const result = await getRedirectResult(auth);
         if (result && result.user) {
-          // User signed in.
+          // User signed in via redirect.
+          // The onAuthStateChanged listener below will handle setting the user.
+          // We just need to ensure we redirect them to the main page.
           router.push('/');
         }
-      })
-      .catch((error: FirebaseError) => {
-        // Handle Errors here.
+      } catch (error: any) {
         console.error("Error getting redirect result:", error);
         if (error.code === 'auth/unauthorized-domain') {
             const unauthorizedDomain = window.location.hostname;
@@ -68,7 +67,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 variant: "destructive",
             });
         }
-      });
+      } finally {
+        // Only stop loading once the redirect result has been processed.
+        // The onAuthStateChanged listener will handle the rest.
+      }
+    };
+    
+    handleRedirectResult();
       
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setUser(user);
@@ -94,7 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = { user, loading, signOut };
 
   // Show a loader while authentication status is being determined,
-  // or while redirecting.
+  // or while processing the redirect.
   if (loading) {
       return (
           <div className="flex min-h-screen w-full flex-col items-center justify-center">
@@ -103,9 +108,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
   }
 
-  // Prevent login page from flashing if user is already logged in
+  // If user is logged in and tries to access /login, redirect them.
+  // This needs to be outside the initial loading block to work correctly.
   if (user && pathname === '/login') {
-    // Redirect immediately if the user is logged in and on the login page
     router.push('/');
      return (
           <div className="flex min-h-screen w-full flex-col items-center justify-center">
