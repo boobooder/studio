@@ -44,6 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.error("[AUTH DEBUG] Error processing redirect result:", error);
         if (error.code === 'auth/unauthorized-domain') {
             const unauthorizedDomain = window.location.hostname;
+
             console.error(
               `
               ======================================================================
@@ -79,7 +80,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(user);
         setLoading(false); // Stop loading ONLY AFTER the auth state is confirmed.
       });
-
       return () => unsubscribe();
     };
 
