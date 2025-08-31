@@ -15,15 +15,6 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Set persistence outside of the component render cycle
-// This is best-effort and might not run before the first render on the server.
-try {
-  setPersistence(auth, browserSessionPersistence);
-} catch (error) {
-    console.log("Failed to set persistence", error)
-}
-
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -32,6 +23,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { toast } = useToast();
 
   useEffect(() => {
+    // Set persistence at the start of the app.
+    // This is a one-time setup.
+    setPersistence(auth, browserSessionPersistence).catch((error) => {
+      console.log("Failed to set persistence", error);
+    });
+
     // This handles the result from a redirect sign-in
     getRedirectResult(auth)
       .then((result) => {
@@ -44,12 +41,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Handle Errors here.
         console.error("Error getting redirect result:", error);
         if (error.code === 'auth/unauthorized-domain') {
+            const unauthorizedDomain = window.location.hostname;
             console.log(
-              `[HELP]: The current domain (${window.location.hostname}) is not authorized for Firebase Authentication. Please add it to the list of authorized domains in your Firebase console.`,
+              `[HELP]: The current domain (${unauthorizedDomain}) is not authorized for Firebase Authentication. Please add it to the list of authorized domains in your Firebase console. The domain to add is: ${unauthorizedDomain}`
             );
             toast({
               title: "Login Failed: Unauthorized Domain",
-              description: `The domain ${window.location.hostname} is not authorized. Please add it in your Firebase console under Authentication > Settings > Authorized domains.`,
+              description: `The domain ${unauthorizedDomain} is not authorized. Please add it in your Firebase console under Authentication > Settings > Authorized domains.`,
               variant: "destructive",
               duration: 10000,
             });
@@ -60,9 +58,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 variant: "destructive",
             });
         }
-      })
-      .finally(() => {
-         // The onAuthStateChanged will handle setting the user and loading state
       });
       
     const unsubscribe = onAuthStateChanged(auth, (user) => {
