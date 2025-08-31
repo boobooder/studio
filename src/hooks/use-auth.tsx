@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, createContext, useContext, ReactNode } from 'react';
-import { onAuthStateChanged, signOut as firebaseSignOut, setPersistence, browserSessionPersistence, User, getRedirectResult } from 'firebase/auth';
+import { onAuthStateChanged, signOut as firebaseSignOut, setPersistence, browserSessionPersistence, User, getRedirectResult, FirebaseError } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import { useRouter, usePathname } from 'next/navigation';
 import { LoaderCircle } from 'lucide-react';
@@ -16,7 +16,13 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 // Set persistence outside of the component render cycle
-setPersistence(auth, browserSessionPersistence);
+// This is best-effort and might not run before the first render on the server.
+try {
+  setPersistence(auth, browserSessionPersistence);
+} catch (error) {
+    console.log("Failed to set persistence", error)
+}
+
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -34,14 +40,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           router.push('/');
         }
       })
-      .catch((error) => {
+      .catch((error: FirebaseError) => {
         // Handle Errors here.
         console.error("Error getting redirect result:", error);
-        toast({
-          title: "Login Failed",
-          description: "Something went wrong during sign-in. Please try again.",
-          variant: "destructive",
-        });
+        if (error.code === 'auth/unauthorized-domain') {
+            console.log(
+              `[HELP]: The current domain (${window.location.hostname}) is not authorized for Firebase Authentication. Please add it to the list of authorized domains in your Firebase console.`,
+            );
+            toast({
+              title: "Login Failed: Unauthorized Domain",
+              description: `The domain ${window.location.hostname} is not authorized. Please add it in your Firebase console under Authentication > Settings > Authorized domains.`,
+              variant: "destructive",
+              duration: 10000,
+            });
+        } else {
+             toast({
+                title: "Login Failed",
+                description: "Something went wrong during sign-in. Please try again.",
+                variant: "destructive",
+            });
+        }
       })
       .finally(() => {
          // The onAuthStateChanged will handle setting the user and loading state
