@@ -68,8 +68,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             });
         }
       } finally {
-        // Only stop loading once the redirect result has been processed.
-        // The onAuthStateChanged listener will handle the rest.
+        // This part is tricky. We set loading to false here, but onAuthStateChanged
+        // might still be running. The logic below handles the final state.
       }
     };
     
@@ -84,9 +84,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [router, toast]);
 
   useEffect(() => {
-    // This effect handles redirection for protected routes
-    if (!loading && !user && pathname !== '/login') {
-      router.push('/login');
+    // This effect handles all redirection logic to prevent "setstate-in-render" errors.
+    if (!loading) {
+      if (user && pathname === '/login') {
+        // If user is logged in and on the login page, redirect to home.
+        router.push('/');
+      } else if (!user && pathname !== '/login') {
+        // If user is not logged in and not on the login page, redirect to login.
+        router.push('/login');
+      }
     }
   }, [user, loading, pathname, router]);
 
@@ -98,21 +104,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   
   const value = { user, loading, signOut };
 
-  // Show a loader while authentication status is being determined,
-  // or while processing the redirect.
-  if (loading) {
+  // Show a loader while authentication status is being determined.
+  // We also ensure that if a redirect is happening, we show a loader.
+  if (loading || (!loading && user && pathname === '/login') || (!loading && !user && pathname !== '/login')) {
       return (
-          <div className="flex min-h-screen w-full flex-col items-center justify-center">
-              <LoaderCircle className="h-12 w-12 animate-spin text-primary" />
-          </div>
-      );
-  }
-
-  // If user is logged in and tries to access /login, redirect them.
-  // This needs to be outside the initial loading block to work correctly.
-  if (user && pathname === '/login') {
-    router.push('/');
-     return (
           <div className="flex min-h-screen w-full flex-col items-center justify-center">
               <LoaderCircle className="h-12 w-12 animate-spin text-primary" />
           </div>
