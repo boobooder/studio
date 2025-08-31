@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { signInWithPopup, GoogleAuthProvider, signInAnonymously } from "firebase/auth";
 import { auth } from "@/lib/firebase";
@@ -14,6 +14,11 @@ export default function LoginPage() {
   const { toast } = useToast();
   const [loadingGoogle, setLoadingGoogle] = useState(false);
   const [loadingGuest, setLoadingGuest] = useState(false);
+  const [isMounted, setIsMounted] = useState(false);
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
 
   const handleGoogleSignIn = async () => {
     setLoadingGoogle(true);
@@ -22,22 +27,26 @@ export default function LoginPage() {
       await signInWithPopup(auth, provider);
       router.push("/");
     } catch (error: any) {
-      if (error.code === 'auth/popup-closed-by-user') {
-          toast({
-            title: "Login Canceled",
-            description: "You closed the login window before completing the process.",
-            variant: "destructive",
-          });
-      } else {
-        console.error("Error during Google sign-in:", error);
-        toast({
-          title: "Login Failed",
-          description: "Something went wrong during Google sign-in. Please try again.",
-          variant: "destructive",
-        });
+      if (isMounted) {
+          if (error.code === 'auth/popup-closed-by-user') {
+              toast({
+                title: "Login Canceled",
+                description: "You closed the login window before completing the process.",
+                variant: "destructive",
+              });
+          } else {
+            console.error("Error during Google sign-in:", error);
+            toast({
+              title: "Login Failed",
+              description: "Something went wrong during Google sign-in. Please try again.",
+              variant: "destructive",
+            });
+          }
       }
     } finally {
-      setLoadingGoogle(false);
+      if (isMounted) {
+        setLoadingGoogle(false);
+      }
     }
   };
 
@@ -54,7 +63,9 @@ export default function LoginPage() {
         variant: "destructive",
       });
     } finally {
-      setLoadingGuest(false);
+      if (isMounted){
+        setLoadingGuest(false);
+      }
     }
   };
 
