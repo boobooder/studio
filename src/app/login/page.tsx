@@ -8,6 +8,8 @@ import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Wallet, LoaderCircle } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
+import { FirebaseError } from 'firebase/app';
 
 const provider = new GoogleAuthProvider();
 
@@ -25,6 +27,7 @@ function GoogleIcon() {
 export default function LoginPage() {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const { toast } = useToast();
 
   useEffect(() => {
     if (!loading && user) {
@@ -38,6 +41,21 @@ export default function LoginPage() {
       router.push('/');
     } catch (error) {
       console.error("Error signing in with Google: ", error);
+      if (error instanceof FirebaseError) {
+        if (error.code === 'auth/popup-closed-by-user') {
+          toast({
+            title: 'Sign-in cancelled',
+            description: 'You closed the sign-in window. Please try again.',
+            variant: 'destructive',
+          });
+          return;
+        }
+      }
+      toast({
+        title: 'Sign-in failed',
+        description: 'An unexpected error occurred. Please try again later.',
+        variant: 'destructive',
+      });
     }
   };
 
