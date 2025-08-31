@@ -10,8 +10,6 @@ import TransactionForm from "@/components/transaction-form-card";
 import SpendingChart from "@/components/spending-chart-card";
 import TransactionsList from "@/components/transactions-table";
 import { useToast } from "@/hooks/use-toast";
-import { useAuth } from "@/hooks/use-auth";
-import { useRouter } from "next/navigation";
 import { LoaderCircle } from "lucide-react";
 
 const initialTransactions: Transaction[] = [
@@ -23,79 +21,71 @@ const initialTransactions: Transaction[] = [
   { id: '6', type: 'expense', amount: 60.00, description: 'Gasoline', category: 'transport', date: new Date(new Date().setDate(12)) },
 ];
 
+const FIRESTORE_COLLECTION = 'transactions-public';
 
 export default function Dashboard() {
-  const { user, loading } = useAuth();
-  const router = useRouter();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [monthlyGoal, setMonthlyGoal] = useState(2000);
   const { toast } = useToast();
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!loading && !user) {
-      router.push('/login');
+    const savedGoal = localStorage.getItem('monthlyGoal');
+    if (savedGoal) {
+      setMonthlyGoal(JSON.parse(savedGoal));
     }
-  }, [user, loading, router]);
 
-  useEffect(() => {
-    if (user) {
-      const savedGoal = localStorage.getItem(`monthlyGoal_${user.uid}`);
-      if (savedGoal) {
-        setMonthlyGoal(JSON.parse(savedGoal));
-      }
-
-      const transactionsCollection = collection(db, "users", user.uid, "transactions");
-      const q = query(transactionsCollection, orderBy("date", "desc"));
-      
-      const unsubscribe = onSnapshot(q, (querySnapshot) => {
-        if (querySnapshot.empty) {
-          const seedTransactions = async () => {
-            try {
-              const batch = writeBatch(db);
-              initialTransactions.forEach((t) => {
-                const { id, ...transactionData } = t;
-                const docRef = doc(collection(db, "users", user.uid, "transactions"));
-                batch.set(docRef, transactionData);
-              });
-              await batch.commit();
-            } catch (error) {
-              console.error("Error seeding transactions: ", error);
-            }
-          };
-          seedTransactions();
-        } else {
-            const transactionsData: Transaction[] = [];
-            querySnapshot.forEach((doc) => {
-              const data = doc.data();
-              transactionsData.push({
-                id: doc.id,
-                ...data,
-                date: data.date.toDate(),
-              } as Transaction);
+    const transactionsCollection = collection(db, FIRESTORE_COLLECTION);
+    const q = query(transactionsCollection, orderBy("date", "desc"));
+    
+    const unsubscribe = onSnapshot(q, (querySnapshot) => {
+      setLoading(true);
+      if (querySnapshot.empty) {
+        const seedTransactions = async () => {
+          try {
+            const batch = writeBatch(db);
+            initialTransactions.forEach((t) => {
+              const { id, ...transactionData } = t;
+              const docRef = doc(collection(db, FIRESTORE_COLLECTION));
+              batch.set(docRef, transactionData);
             });
-            setTransactions(transactionsData);
-        }
-      }, (error) => {
-          console.error("Error fetching transactions:", error);
-          toast({
-              title: "Error",
-              description: "Could not fetch transactions.",
-              variant: "destructive",
+            await batch.commit();
+          } catch (error) {
+            console.error("Error seeding transactions: ", error);
+          } finally {
+            setLoading(false);
+          }
+        };
+        seedTransactions();
+      } else {
+          const transactionsData: Transaction[] = [];
+          querySnapshot.forEach((doc) => {
+            const data = doc.data();
+            transactionsData.push({
+              id: doc.id,
+              ...data,
+              date: data.date.toDate(),
+            } as Transaction);
           });
-      });
+          setTransactions(transactionsData);
+          setLoading(false);
+      }
+    }, (error) => {
+        console.error("Error fetching transactions:", error);
+        toast({
+            title: "Error",
+            description: "Could not fetch transactions.",
+            variant: "destructive",
+        });
+        setLoading(false);
+    });
 
-      return () => unsubscribe();
-    } else {
-        // Clear transactions when user logs out
-        setTransactions([]);
-    }
-  }, [user, toast]);
+    return () => unsubscribe();
+  }, [toast]);
   
   useEffect(() => {
-    if (user) {
-      localStorage.setItem(`monthlyGoal_${user.uid}`, JSON.stringify(monthlyGoal));
-    }
-  }, [monthlyGoal, user]);
+      localStorage.setItem('monthlyGoal', JSON.stringify(monthlyGoal));
+  }, [monthlyGoal]);
 
 
   const { totalIncome, totalExpenses } = useMemo(() => {
@@ -113,9 +103,8 @@ export default function Dashboard() {
   const remainingInGoal = monthlyGoal - totalExpenses;
 
   const handleAddTransaction = async (transaction: Omit<Transaction, "id">) => {
-    if (!user) return;
     try {
-      await addDoc(collection(db, "users", user.uid, "transactions"), {
+      await addDoc(collection(db, FIRESTORE_COLLECTION), {
         ...transaction,
       });
     } catch (error) {
@@ -129,9 +118,8 @@ export default function Dashboard() {
   };
 
   const handleDeleteTransaction = async (id: string) => {
-    if (!user) return;
      try {
-      await deleteDoc(doc(db, "users", user.uid, "transactions", id));
+      await deleteDoc(doc(db, FIRESTORE_COLLECTION, id));
     } catch (error) {
       console.error("Error deleting transaction: ", error);
       toast({
@@ -144,7 +132,7 @@ export default function Dashboard() {
 
   const expenseTransactions = useMemo(() => transactions.filter(t => t.type === 'expense'), [transactions]);
 
-  if (loading || !user) {
+  if (loading) {
     return (
       <div className="flex min-h-screen w-full flex-col items-center justify-center">
         <LoaderCircle className="h-12 w-12 animate-spin text-primary" />
