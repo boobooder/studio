@@ -36,9 +36,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.log("[AUTH DEBUG] Auth persistence set.");
 
         const result = await getRedirectResult(auth);
+        console.log("0000 ", result)
         if (result) {
+          console.log("1111 ")
           console.log("[AUTH DEBUG] getRedirectResult SUCCESS. User:", result.user.uid);
         } else {
+          console.log("2222 ")
            console.log("[AUTH DEBUG] No redirect result found. Setting up onAuthStateChanged.");
         }
       } catch (error: any) {
