@@ -7,7 +7,6 @@ import * as z from "zod";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 
-import { getCategorySuggestion } from "@/app/actions";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -34,7 +33,6 @@ const formSchema = z.object({
 });
 
 export default function TransactionForm({ onAddTransaction }: TransactionFormProps) {
-  const [isSuggesting, setIsSuggesting] = useState(false);
   const { toast } = useToast();
 
   const form = useForm<z.infer<typeof formSchema>>({
@@ -50,26 +48,6 @@ export default function TransactionForm({ onAddTransaction }: TransactionFormPro
 
   const { watch, setValue, reset } = form;
   const transactionType = watch("type");
-  const description = watch("description");
-
-  const suggestCategory = useCallback(async (desc: string) => {
-    if (desc.length > 4 && transactionType === 'expense') {
-      setIsSuggesting(true);
-      const suggestedCategory = await getCategorySuggestion(desc);
-      if (suggestedCategory) {
-        setValue('category', suggestedCategory, { shouldValidate: true });
-      }
-      setIsSuggesting(false);
-    }
-  }, [setValue, transactionType]);
-  
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      suggestCategory(description);
-    }, 500); // Debounce time
-    return () => clearTimeout(handler);
-  }, [description, suggestCategory]);
-
 
   useEffect(() => {
     if (transactionType === "income") {
@@ -172,7 +150,7 @@ export default function TransactionForm({ onAddTransaction }: TransactionFormPro
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel className="flex items-center gap-2">
-                      Category {isSuggesting && <LoaderCircle className="h-4 w-4 animate-spin text-muted-foreground" />}
+                      Category
                     </FormLabel>
                      <Select onValueChange={field.onChange} value={field.value} disabled={transactionType === "income"}>
                       <FormControl>

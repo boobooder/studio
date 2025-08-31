@@ -6,7 +6,6 @@ import BudgetHeader from "@/components/budget-header";
 import SummaryCards from "@/components/budget-summary-card";
 import TransactionForm from "@/components/transaction-form-card";
 import SpendingChart from "@/components/spending-chart-card";
-import BudgetAlert from "@/components/budget-alert-card";
 import TransactionsList from "@/components/transactions-table";
 
 const initialTransactions: Transaction[] = [
@@ -89,12 +88,6 @@ export default function Dashboard() {
         <div className="grid gap-4 md:gap-8 lg:grid-cols-2 xl:grid-cols-3">
             <div className="xl:col-span-1 flex flex-col gap-4">
               <TransactionForm onAddTransaction={handleAddTransaction} />
-              <BudgetAlert 
-                monthlyGoal={monthlyGoal}
-                totalIncome={totalIncome}
-                totalExpenses={totalExpenses}
-                remainingBudget={remainingBudget}
-              />
             </div>
             <div className="xl:col-span-2">
                 <SpendingChart transactions={expenseTransactions} />
