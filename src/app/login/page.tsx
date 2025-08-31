@@ -31,7 +31,7 @@ export default function LoginPage() {
           if (error.code === 'auth/popup-closed-by-user') {
               toast({
                 title: "Login Canceled",
-                description: "You closed the login window before completing the process.",
+                description: "The sign-in window was closed before completing the process.",
                 variant: "destructive",
               });
           } else {

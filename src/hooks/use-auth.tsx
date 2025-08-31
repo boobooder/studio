@@ -33,12 +33,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!loading) {
-      if (user && pathname === '/login') {
-        router.push('/');
-      } else if (!user && pathname !== '/login') {
-        router.push('/login');
-      }
+    // This effect handles redirection for protected routes
+    if (!loading && !user && pathname !== '/login') {
+      router.push('/login');
     }
   }, [user, loading, pathname, router]);
 
@@ -50,8 +47,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   
   const value = { user, loading, signOut };
 
-  if (loading || (!user && pathname !== '/login') || (user && pathname === '/login')) {
+  // Show a loader while authentication status is being determined,
+  // or while redirecting.
+  if (loading || (!user && pathname !== '/login')) {
       return (
+          <div className="flex min-h-screen w-full flex-col items-center justify-center">
+              <LoaderCircle className="h-12 w-12 animate-spin text-primary" />
+          </div>
+      );
+  }
+
+  // Prevent login page from flashing if user is already logged in
+  if (user && pathname === '/login') {
+     return (
           <div className="flex min-h-screen w-full flex-col items-center justify-center">
               <LoaderCircle className="h-12 w-12 animate-spin text-primary" />
           </div>
