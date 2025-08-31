@@ -30,7 +30,7 @@ export default function SummaryCards({
     new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount);
 
   const goalProgress = monthlyGoal > 0 ? (totalExpenses / monthlyGoal) * 100 : 0;
-  const progressColor = goalProgress > 100 ? "bg-red-500" : "bg-primary";
+  const progressColor = goalProgress > 100 ? "bg-destructive" : "bg-primary";
 
   return (
     <>
@@ -46,7 +46,7 @@ export default function SummaryCards({
           </div>
           <Progress value={goalProgress} className="mt-2 h-3" indicatorClassName={progressColor} />
           <div className="mt-2 flex justify-between text-sm">
-            <span className={remainingInGoal < 0 ? "text-red-600 font-medium" : "text-muted-foreground"}>
+            <span className={remainingInGoal < 0 ? "text-destructive" : "text-muted-foreground"}>
               {remainingInGoal >= 0 ? `${formatCurrency(remainingInGoal)} left` : `${formatCurrency(Math.abs(remainingInGoal))} over`}
             </span>
             <Button variant="ghost" size="sm" className="h-auto p-1" onClick={() => setIsGoalDialogOpen(true)}>
@@ -71,7 +71,7 @@ export default function SummaryCards({
           <CardDescription>Your income minus expenses.</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className={`text-3xl font-bold ${remainingBudget >= 0 ? 'text-foreground' : 'text-red-600'}`}>{formatCurrency(remainingBudget)}</div>
+          <div className={`text-3xl font-bold ${remainingBudget >= 0 ? 'text-foreground' : 'text-destructive'}`}>{formatCurrency(remainingBudget)}</div>
         </CardContent>
       </Card>
 
