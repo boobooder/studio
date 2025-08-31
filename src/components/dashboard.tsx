@@ -43,19 +43,7 @@ export default function Dashboard() {
       const q = query(transactionsCollection, orderBy("date", "desc"));
       
       const unsubscribe = onSnapshot(q, (querySnapshot) => {
-        const transactionsData: Transaction[] = [];
-        let needsSeeding = querySnapshot.empty;
-        
-        querySnapshot.forEach((doc) => {
-          const data = doc.data();
-          transactionsData.push({
-            id: doc.id,
-            ...data,
-            date: data.date.toDate(),
-          } as Transaction);
-        });
-
-        if (needsSeeding) {
+        if (querySnapshot.empty) {
           const seedTransactions = async () => {
             try {
               const batch = writeBatch(db);
@@ -71,13 +59,29 @@ export default function Dashboard() {
           };
           seedTransactions();
         } else {
-          setTransactions(transactionsData);
+            const transactionsData: Transaction[] = [];
+            querySnapshot.forEach((doc) => {
+              const data = doc.data();
+              transactionsData.push({
+                id: doc.id,
+                ...data,
+                date: data.date.toDate(),
+              } as Transaction);
+            });
+            setTransactions(transactionsData);
         }
+      }, (error) => {
+          console.error("Error fetching transactions:", error);
+          toast({
+              title: "Error",
+              description: "Could not fetch transactions.",
+              variant: "destructive",
+          });
       });
 
       return () => unsubscribe();
     }
-  }, [user]);
+  }, [user, toast]);
   
   useEffect(() => {
     if (user) {

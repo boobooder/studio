@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
@@ -28,6 +28,7 @@ export default function LoginPage() {
   const { user, loading } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
+  const [isSigningIn, setIsSigningIn] = useState(false);
 
   useEffect(() => {
     if (!loading && user) {
@@ -36,9 +37,10 @@ export default function LoginPage() {
   }, [user, loading, router]);
 
   const handleSignIn = async () => {
+    setIsSigningIn(true);
     try {
       await signInWithPopup(auth, provider);
-      router.push('/');
+      // Let the useAuth hook handle the redirect
     } catch (error) {
       console.error("Error signing in with Google: ", error);
       if (error instanceof FirebaseError) {
@@ -56,6 +58,8 @@ export default function LoginPage() {
         description: 'An unexpected error occurred. Please try again later.',
         variant: 'destructive',
       });
+    } finally {
+        setIsSigningIn(false);
     }
   };
 
@@ -78,9 +82,13 @@ export default function LoginPage() {
           <CardDescription>Your smart budgeting companion. Sign in to continue.</CardDescription>
         </CardHeader>
         <CardContent>
-          <Button onClick={handleSignIn} className="w-full" size="lg">
-            <GoogleIcon />
-            <span>Sign in with Google</span>
+          <Button onClick={handleSignIn} className="w-full" size="lg" disabled={isSigningIn}>
+             {isSigningIn ? (
+                <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
+             ) : (
+                <GoogleIcon />
+             )}
+            <span>{isSigningIn ? "Signing in..." : "Sign in with Google"}</span>
           </Button>
         </CardContent>
       </Card>
