@@ -42,14 +42,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.error("Error getting redirect result:", error);
         if (error.code === 'auth/unauthorized-domain') {
             const unauthorizedDomain = window.location.hostname;
-            console.log(
-              `[HELP]: The current domain (${unauthorizedDomain}) is not authorized for Firebase Authentication. Please add it to the list of authorized domains in your Firebase console. The domain to add is: ${unauthorizedDomain}`
+            console.error(
+              `
+              ======================================================================
+              [FIREBASE AUTH HELP]: The current domain is not authorized.
+              
+              DOMAIN TO ADD: ${unauthorizedDomain}
+              
+              Please add this domain to the list of authorized domains in your
+              Firebase console under:
+              Authentication > Settings > Authorized domains
+              ======================================================================
+              `
             );
             toast({
               title: "Login Failed: Unauthorized Domain",
-              description: `The domain ${unauthorizedDomain} is not authorized. Please add it in your Firebase console under Authentication > Settings > Authorized domains.`,
+              description: `The domain "${unauthorizedDomain}" is not authorized. Please add it to your Firebase project's settings.`,
               variant: "destructive",
-              duration: 10000,
+              duration: 15000,
             });
         } else {
              toast({
