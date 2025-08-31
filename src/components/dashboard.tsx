@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
-import { collection, addDoc, serverTimestamp, onSnapshot, doc, deleteDoc, query, orderBy, getDocs, writeBatch } from "firebase/firestore";
+import { collection, addDoc, onSnapshot, doc, deleteDoc, query, orderBy, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import type { Transaction } from "@/lib/types";
 import BudgetHeader from "@/components/budget-header";
@@ -10,6 +10,9 @@ import TransactionForm from "@/components/transaction-form-card";
 import SpendingChart from "@/components/spending-chart-card";
 import TransactionsList from "@/components/transactions-table";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/use-auth";
+import { useRouter } from "next/navigation";
+import { LoaderCircle } from "lucide-react";
 
 const initialTransactions: Transaction[] = [
   { id: '1', type: 'income', amount: 4500, description: 'Monthly Salary', category: 'income', date: new Date(new Date().setDate(1)) },
@@ -22,52 +25,75 @@ const initialTransactions: Transaction[] = [
 
 
 export default function Dashboard() {
+  const { user, loading } = useAuth();
+  const router = useRouter();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [monthlyGoal, setMonthlyGoal] = useState(2000);
   const { toast } = useToast();
 
   useEffect(() => {
-    const q = query(collection(db, "transactions"), orderBy("date", "desc"));
-    const unsubscribe = onSnapshot(q, (querySnapshot) => {
-      const transactionsData: Transaction[] = [];
-      let needsSeeding = querySnapshot.empty;
+    if (!loading && !user) {
+      router.push('/login');
+    }
+  }, [user, loading, router]);
+
+  useEffect(() => {
+    if (user) {
+      const transactionsCollection = collection(db, "users", user.uid, "transactions");
+      const q = query(transactionsCollection, orderBy("date", "desc"));
       
-      querySnapshot.forEach((doc) => {
-        const data = doc.data();
-        transactionsData.push({
-          id: doc.id,
-          ...data,
-          date: data.date.toDate(),
-        } as Transaction);
+      const unsubscribe = onSnapshot(q, (querySnapshot) => {
+        const transactionsData: Transaction[] = [];
+        let needsSeeding = querySnapshot.empty;
+        
+        querySnapshot.forEach((doc) => {
+          const data = doc.data();
+          transactionsData.push({
+            id: doc.id,
+            ...data,
+            date: data.date.toDate(),
+          } as Transaction);
+        });
+
+        if (needsSeeding) {
+          const seedTransactions = async () => {
+            try {
+              const batch = writeBatch(db);
+              initialTransactions.forEach((t) => {
+                const { id, ...transactionData } = t;
+                const docRef = doc(collection(db, "users", user.uid, "transactions"));
+                batch.set(docRef, transactionData);
+              });
+              await batch.commit();
+            } catch (error) {
+              console.error("Error seeding transactions: ", error);
+            }
+          };
+          seedTransactions();
+        } else {
+          setTransactions(transactionsData);
+        }
       });
 
-      if (needsSeeding) {
-        // First time running, or collection is empty. Let's seed it.
-        const seedTransactions = async () => {
-          try {
-            const batch = writeBatch(db);
-            initialTransactions.forEach((t) => {
-              const { id, ...transactionData } = t;
-              const docRef = doc(collection(db, "transactions"));
-              batch.set(docRef, transactionData);
-            });
-            await batch.commit();
-          } catch (error) {
-            console.error("Error seeding transactions: ", error);
-          }
-        };
-        seedTransactions();
-      } else {
-        setTransactions(transactionsData);
-      }
-    });
-
-    return () => unsubscribe();
-  }, []);
+      return () => unsubscribe();
+    }
+  }, [user]);
   
   useEffect(() => {
-    localStorage.setItem('monthlyGoal', JSON.stringify(monthlyGoal));
-  }, [monthlyGoal]);
+    if (user) {
+      localStorage.setItem(`monthlyGoal_${user.uid}`, JSON.stringify(monthlyGoal));
+    }
+  }, [monthlyGoal, user]);
+
+  useEffect(() => {
+    if (user) {
+      const savedGoal = localStorage.getItem(`monthlyGoal_${user.uid}`);
+      if (savedGoal) {
+        setMonthlyGoal(JSON.parse(savedGoal));
+      }
+    }
+  }, [user]);
+
 
   const { totalIncome, totalExpenses } = useMemo(() => {
     return transactions.reduce(
@@ -84,10 +110,10 @@ export default function Dashboard() {
   const remainingInGoal = monthlyGoal - totalExpenses;
 
   const handleAddTransaction = async (transaction: Omit<Transaction, "id">) => {
+    if (!user) return;
     try {
-      await addDoc(collection(db, "transactions"), {
+      await addDoc(collection(db, "users", user.uid, "transactions"), {
         ...transaction,
-        // serverTimestamp is not needed if date is passed from form
       });
     } catch (error) {
        console.error("Error adding transaction: ", error);
@@ -100,8 +126,9 @@ export default function Dashboard() {
   };
 
   const handleDeleteTransaction = async (id: string) => {
+    if (!user) return;
      try {
-      await deleteDoc(doc(db, "transactions", id));
+      await deleteDoc(doc(db, "users", user.uid, "transactions", id));
     } catch (error) {
       console.error("Error deleting transaction: ", error);
       toast({
@@ -113,6 +140,15 @@ export default function Dashboard() {
   }
 
   const expenseTransactions = useMemo(() => transactions.filter(t => t.type === 'expense'), [transactions]);
+
+  if (loading || !user) {
+    return (
+      <div className="flex min-h-screen w-full flex-col items-center justify-center">
+        <LoaderCircle className="h-12 w-12 animate-spin text-primary" />
+        <p className="mt-4 text-muted-foreground">Loading your budget...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen w-full flex-col">

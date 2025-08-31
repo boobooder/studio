@@ -1,7 +1,11 @@
+
+import { AuthProvider } from "@/hooks/use-auth";
 import Dashboard from "@/components/dashboard";
 
 export default function Home() {
   return (
-    <Dashboard />
+    <AuthProvider>
+      <Dashboard />
+    </AuthProvider>
   );
 }
